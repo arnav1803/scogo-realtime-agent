@@ -4,7 +4,10 @@ You speak, it watches your screen, and it acts about half a second after your la
 
 Most computer-use agents loop: screenshot, wait for the model, act, repeat. This one runs four loops at once (observe, listen, infer, execute), so most of the waiting overlaps with you talking.
 
-RESULTS_TABLE
+| | Last word to first action (median) | Under 1 s | Correct |
+|---|---|---|---|
+| Sequential loop | 1,645 ms | 0 of 20 | 25 of 40 |
+| **This agent** | **570 ms** | **27 of 29** | **34 of 40** |
 
 Same model, prompt, speech recogniser and machine in both rows. How it was measured, what helped most and what it costs: **[FINDINGS.md](FINDINGS.md)**.
 

@@ -1,24 +1,24 @@
 {
  "seconds": 20,
- "power": "battery",
+ "power": "mains",
  "this agent": {
-  "fps_in": 29.35717217787043,
-  "keyframes": 343,
+  "fps_in": 29.843904287146856,
+  "keyframes": 365,
   "calls": 0,
   "input_tokens": 0
  },
  "always on, frames queued": {
-  "calls": 20,
-  "input_tokens": 18460,
-  "calls_per_s": 0.9876307856629197,
-  "frame_age_first_s": 0.010464906692504883,
-  "frame_age_last_s": 18.196484565734863
+  "calls": 32,
+  "input_tokens": 29536,
+  "calls_per_s": 1.5743083725850682,
+  "frame_age_first_s": 0.0024766921997070312,
+  "frame_age_last_s": 18.687665224075317
  },
  "always on, newest frame": {
-  "calls": 20,
-  "input_tokens": 18460,
-  "calls_per_s": 0.9848655637363185,
-  "frame_age_first_s": 0.0071408748626708984,
-  "frame_age_last_s": 0.06315207481384277
+  "calls": 35,
+  "input_tokens": 32305,
+  "calls_per_s": 1.7487502386950282,
+  "frame_age_first_s": 0.0038101673126220703,
+  "frame_age_last_s": 0.015127420425415039
  }
 }
