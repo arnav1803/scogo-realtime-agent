@@ -1,7 +1,7 @@
 """Fetch the model files the agent needs, verifying SHA-256 for each one.
 
-    python scripts/download_models.py            # everything (~4.6 GB)
-    python scripts/download_models.py --only 2b  # smaller VLM + speech model
+    python scripts/download_models.py          # 4B vision model + speech model, 3 GB
+    python scripts/download_models.py --size 2b  # the faster, much less accurate one
 """
 import argparse
 import hashlib
@@ -62,7 +62,7 @@ def fetch(url, dest, size, digest):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", choices=list(HF), help="fetch just one vision model")
+    ap.add_argument("--size", choices=list(HF), default="4b")
     args = ap.parse_args()
     MODELS.mkdir(exist_ok=True)
 
@@ -75,12 +75,11 @@ def main():
         tar.unlink()
     print(f"ok      {STT}", flush=True)
 
-    for key in [args.only] if args.only else HF:
-        repo, files = HF[key]
-        tree = {f["path"]: f for f in get_json(f"https://huggingface.co/api/models/{repo}/tree/main")}
-        for name in files:
-            fetch(f"https://huggingface.co/{repo}/resolve/main/{name}", MODELS / name,
-                  tree[name]["size"], tree[name]["lfs"]["oid"])
+    repo, files = HF[args.size]
+    tree = {f["path"]: f for f in get_json(f"https://huggingface.co/api/models/{repo}/tree/main")}
+    for name in files:
+        fetch(f"https://huggingface.co/{repo}/resolve/main/{name}", MODELS / name,
+              tree[name]["size"], tree[name]["lfs"]["oid"])
 
 
 if __name__ == "__main__":
