@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Service Desk</title>
+<style>
+  :root { --ink:#14231f; --soft:#5b6b66; --line:#d8e0dc; --paper:#f3f6f4; --card:#fff; --go:#0b6b4f; }
+  * { box-sizing:border-box; margin:0 }
+  body { font:16px/1.4 "Segoe UI",system-ui,sans-serif; color:var(--ink); background:var(--paper); height:100vh; display:flex; flex-direction:column; overflow:hidden }
+  header { display:flex; align-items:center; gap:24px; padding:14px 24px; background:var(--ink); color:#fff }
+  header h1 { font-size:19px; font-weight:600; flex:1 }
+  #search { width:360px; font:inherit; padding:8px 14px; border:2px solid transparent; border-radius:6px; background:#fff; color:var(--ink) }
+  #search:focus { outline:none; border-color:#5fd0a8 }
+  nav { display:flex; gap:10px; padding:14px 24px 10px }
+  nav button { font:inherit; font-weight:600; padding:7px 20px; border:1.5px solid var(--line); border-radius:99px; background:var(--card); color:var(--ink); cursor:pointer }
+  nav button.on { background:var(--ink); border-color:var(--ink); color:#fff }
+  main { flex:1; display:flex; gap:18px; padding:6px 24px 20px; min-height:0 }
+  #list { flex:1; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:auto }
+  .row { display:grid; grid-template-columns:72px 1fr 92px 108px; align-items:center; gap:12px; height:62px; padding:0 18px; border-bottom:1px solid var(--line); cursor:pointer }
+  .row.on { background:#e4f3ec }
+  .row b { font-weight:600; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .row small, .id { color:var(--soft); font-size:14px }
+  .p { font-size:14px; font-weight:700; text-align:center; padding:3px 0; border-radius:4px }
+  .Critical { background:#fbdcd6; color:#9c1f0c } .High { background:#fdeac4; color:#7c4a00 } .Medium { background:#dfeaf7; color:#1f4b7d }
+  .btn { font:inherit; font-weight:600; padding:7px 14px; border-radius:6px; border:1.5px solid var(--go); background:#fff; color:var(--go); cursor:pointer }
+  .btn.main { background:var(--go); color:#fff } .btn:disabled { border-color:var(--line); background:var(--paper); color:var(--soft) }
+  #detail { width:430px; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:20px; display:flex; flex-direction:column; gap:14px }
+  #detail h2 { font-size:20px; line-height:1.25 } #detail p { color:var(--soft) }
+  #detail .acts { display:flex; gap:10px }
+  textarea { font:inherit; flex:1; max-height:150px; padding:10px 12px; border:1.5px solid var(--line); border-radius:6px; resize:none }
+  textarea:focus { outline:none; border-color:var(--go) }
+  .empty { margin:auto; text-align:center; color:var(--soft) }
+  #status { font-weight:600; color:var(--go); min-height:22px }
+</style>
+<header><h1>Service Desk</h1><input id="search" placeholder="Search tickets" autocomplete="off"></header>
+<nav></nav>
+<main><section id="list"></section><aside id="detail"></aside></main>
+<script>
+const SEED = [
+  ["4021","VPN disconnects every hour","Priya Nair","Critical","The tunnel drops on the hour and needs a manual reconnect."],
+  ["4022","Printer offline on floor 3","Tom Becker","Medium","The print queue is stuck and the panel shows a network error."],
+  ["4023","Laptop overheating","Mei Chen","High","The fan runs at full speed and the laptop shuts down on video calls."],
+  ["4024","Password reset for payroll","Omar Haddad","High","Locked out of the payroll portal after three attempts."],
+  ["4025","Wi-Fi slow in meeting room","Sara Lind","Medium","Calls freeze in room 2B, mostly in the afternoon."],
+  ["4026","Email server not responding","Luis Ortega","Critical","Outlook has been stuck on connecting since 9 am."],
+  ["4027","New monitor request","Anna Kowalski","Medium","Needs a second display for design review work."]];
+const FILTERS = ["All","Critical","High","Medium"];
+const $ = s => document.querySelector(s);
+let tickets, open, filter, log;
+const note = (action, value) => log.push({ t: performance.timeOrigin + performance.now(), action, value });
+
+function rows() {
+  const q = $("#search").value.trim().toLowerCase();
+  return tickets.filter(t => (filter === "All" || t.priority === filter) && (t.title + t.who).toLowerCase().includes(q));
+}
+function drawList() {
+  $("nav").innerHTML = FILTERS.map(f => `<button class="${f === filter ? "on" : ""}" data-filter="${f}">${f}</button>`).join("");
+  $("#list").innerHTML = rows().map(t => `<div class="row ${t.id === open ? "on" : ""}" data-id="${t.id}">
+    <span class="id">#${t.id}</span><span><b>${t.title}</b><small>${t.who}</small></span>
+    <span class="p ${t.priority}">${t.priority}</span>
+    <button class="btn" data-assign="${t.id}" ${t.mine ? "disabled" : ""}>${t.mine ? "Yours" : "Assign"}</button></div>`).join("")
+    || `<p class="empty" style="padding:40px">No tickets match.</p>`;
+}
+function drawDetail() {
+  const t = tickets.find(t => t.id === open);
+  $("#detail").innerHTML = !t ? `<p class="empty">Select a ticket to see its details.</p>` : `
+    <span class="id">#${t.id} · ${t.who}</span><h2>${t.title}</h2><p>${t.text}</p>
+    <div class="acts"><button class="btn main" data-do="resolve">Resolve</button><button class="btn" data-do="escalate">Escalate</button></div>
+    <textarea id="reply" placeholder="Write a reply"></textarea>
+    <div class="acts"><button class="btn main" data-do="send">Send reply</button></div><div id="status">${t.status || ""}</div>`;
+}
+function draw() { drawList(); drawDetail(); }
+
+document.addEventListener("click", e => {
+  const d = e.target.closest("[data-filter],[data-assign],[data-do],[data-id]")?.dataset;
+  if (!d) return note("click", e.target.id || "nothing");
+  const t = tickets.find(t => t.id === open);
+  if (d.filter) { filter = d.filter; note("filter", filter); drawList(); }
+  else if (d.assign) { tickets.find(t => t.id === d.assign).mine = true; note("assign", d.assign); drawList(); }
+  else if (d.id) { open = d.id; note("open", open); draw(); }
+  else if (d.do === "send") { note("send", $("#reply").value); t.status = "Reply sent"; drawDetail(); }
+  else { t.status = d.do === "resolve" ? "Resolved" : "Escalated"; note(d.do, t.id); drawDetail(); }
+});
+document.addEventListener("input", e => { note("input:" + e.target.id, e.target.value); if (e.target.id === "search") drawList(); });
+
+window.desk = {
+  // A seed shuffles the rows, so the benchmark can't profit from a screenshot cached last time.
+  reset(seed = 0) { tickets = SEED.map(([id,title,who,priority,text]) => ({ id,title,who,priority,text }));
+    for (let i = tickets.length - 1; seed && i > 0; i--) { seed = seed * 48271 % 2147483647; const j = seed % (i + 1); [tickets[i], tickets[j]] = [tickets[j], tickets[i]]; } open = null; filter = "All"; log = []; $("#search").value = ""; document.activeElement?.blur(); draw(); },
+  arrive(title = "Server room alarm", who = "Building ops", priority = "Critical") {
+    const id = String(5000 + tickets.length); tickets.unshift({ id, title, who, priority, text: "Just reported." }); drawList(); return id; },
+  remove(id) { tickets = tickets.filter(t => t.id !== id); draw(); },
+  log: () => log,
+};
+desk.reset();
+</script>
+</html>

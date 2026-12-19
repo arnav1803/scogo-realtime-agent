@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Agent panel</title>
+<style>
+  :root { --ink:#e9f2ee; --soft:#93a8a0; --line:#2b3d37; --paper:#101a17; --go:#5fd0a8; --warn:#f2b766 }
+  * { box-sizing:border-box; margin:0 }
+  body { font:15px/1.45 "Segoe UI",system-ui,sans-serif; background:var(--paper); color:var(--ink); height:100vh; display:flex; flex-direction:column; padding:20px; gap:16px }
+  button { font:inherit; font-weight:600; padding:10px 18px; border:0; border-radius:6px; background:var(--go); color:#08251c; cursor:pointer }
+  button:disabled { background:var(--line); color:var(--soft); cursor:default }
+  #words { font-size:24px; line-height:1.3; min-height:94px } #words.live { color:var(--soft) }
+  .time { display:flex; align-items:baseline; gap:10px; border-block:1px solid var(--line); padding:12px 0 }
+  .time b { font-size:44px; font-weight:600; line-height:1; font-variant-numeric:tabular-nums; color:var(--go) } .time b.slow { color:var(--warn) }
+  .time span { color:var(--soft) }
+  #log { flex:1; overflow:auto; list-style:none; padding:0; font-size:14px } #log li { padding:5px 0; border-bottom:1px solid var(--line) }
+  #log .dropped, #log .moved, #log .error { color:var(--warn) } #log .note { color:var(--soft) }
+  form { display:flex; gap:8px } input { flex:1; min-width:0; font:inherit; padding:9px 12px; border-radius:6px; border:1px solid var(--line); background:#0a1210; color:var(--ink) }
+  :focus-visible { outline:2px solid var(--go); outline-offset:2px }
+</style>
+<button id="start">Start: share screen and microphone</button>
+<div id="words">Press Start, then say what you want done.</div>
+<div class="time"><b id="ms">–</b><span>ms from your last word to the first action</span></div>
+<ul id="log" aria-live="polite"></ul>
+<form id="form"><input id="typed" placeholder="Or type an instruction" aria-label="Instruction"><button>Send</button></form>
+<script>
+const $ = id => document.getElementById(id);
+const clock = () => performance.timeOrigin + performance.now();
+let channel, ctx, out, waiting = false;
+
+function line(cls, text) { const li = document.createElement("li"); li.className = cls; li.textContent = text; $("log").prepend(li); }
+
+function show(e) {
+  if (e.kind === "intent" && e.text) {
+    $("words").textContent = e.text; $("words").className = "live"; waiting = true;
+    if (e.superseded) line("dropped", "You changed the request: dropped the old plan");
+  }
+  if (e.kind === "settled") { $("words").className = ""; }
+  if (e.kind === "executed") {
+    line("", "Did: " + e.cmd.replace(/ @ .*/, ""));
+    if (waiting && e.since_speech != null) {
+      const ms = Math.round(e.since_speech * 1000); $("ms").textContent = ms; $("ms").className = ms > 1000 ? "slow" : ""; waiting = false; }
+  }
+  if (e.kind === "moved") line("moved", "Target moved while thinking: followed it");
+  if (e.kind === "dropped") line("dropped", `Skipped: ${e.cmd.replace(/ @ .*/, "")} (${e.reason})`);
+  if (e.kind === "waiting") line("note", "Nothing to do on this screen yet");
+  if (e.kind === "error") line("error", "Problem: " + e.message);
+}
+
+async function start({ mic = true } = {}) {
+  $("start").disabled = true;
+  try {
+    // 720p on purpose: the model sees 960 px, and 1080p took 3-5x longer to reach the agent.
+    // Without an explicit size Chrome scales the capture down to this small window.
+    const size = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+    const video = (await navigator.mediaDevices.getDisplayMedia({ video: size, audio: false })).getVideoTracks()[0];
+    video.contentHint = "detail";              // keep text sharp rather than motion smooth
+    ctx = new AudioContext({ latencyHint: "interactive" });
+    out = ctx.createMediaStreamDestination();
+    if (mic) ctx.createMediaStreamSource(await navigator.mediaDevices.getUserMedia(
+      { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })).connect(out);
+    const peer = new RTCPeerConnection();
+    const sender = peer.addTrack(video);
+    peer.addTrack(out.stream.getAudioTracks()[0]);
+    channel = peer.createDataChannel("events");
+    channel.onmessage = m => show(JSON.parse(m.data));
+    await peer.setLocalDescription(await peer.createOffer());
+    if (peer.iceGatheringState !== "complete")
+      await new Promise(r => peer.addEventListener("icegatheringstatechange", () => peer.iceGatheringState === "complete" && r()));
+    const answer = await (await fetch("/offer", { method: "POST", body: JSON.stringify(peer.localDescription) })).json();
+    await peer.setRemoteDescription(answer);
+    const params = sender.getParameters();
+    params.degradationPreference = "maintain-resolution";
+    params.encodings[0].maxBitrate = 30e6;
+    await sender.setParameters(params);
+    await new Promise(r => channel.readyState === "open" ? r() : channel.onopen = r);
+    $("start").textContent = "Listening";
+    video.onended = () => { $("start").textContent = "Screen sharing stopped. Start again"; $("start").disabled = false; };
+  } catch (err) {
+    $("start").disabled = false;
+    line("error", "Couldn't start: " + err.message);
+  }
+}
+$("start").onclick = () => start({ mic: !location.search.includes("nomic") });
+$("form").onsubmit = e => { e.preventDefault(); if (channel && $("typed").value.trim()) { channel.send($("typed").value.trim()); $("typed").value = ""; } };
+
+// Benchmark hook: play a recording into the outgoing audio track exactly as if it came from
+// the microphone, and return the wall-clock time at which its last audible sound is sent.
+window.speak = async base64 => {
+  const audio = await ctx.decodeAudioData(Uint8Array.from(atob(base64), c => c.charCodeAt(0)).buffer);
+  const pcm = audio.getChannelData(0), step = Math.round(audio.sampleRate * 0.02);
+  let end = 0;
+  for (let i = 0; i + step <= pcm.length; i += step) {
+    let sum = 0; for (let j = i; j < i + step; j++) sum += pcm[j] ** 2;
+    if (Math.sqrt(sum / step) > 0.006) end = i + step;
+  }
+  const source = ctx.createBufferSource(); source.buffer = audio; source.connect(out);
+  const at = ctx.currentTime + 0.05, begins = clock() + 50;
+  source.start(at);
+  return { begins, ends: begins + end / audio.sampleRate * 1000 };
+};
+</script>
+</html>

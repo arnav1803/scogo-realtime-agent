@@ -1,0 +1,8 @@
+.venv/
+models/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+bench/audio/
+bench/tmp/
