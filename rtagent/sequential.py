@@ -38,7 +38,7 @@ class SequentialAgent(Agent):
                 await self._work(self.intent.text)
             except Exception as error:
                 self.trace("error", where="sequential", message=str(error))
-            self.trace("goal_done")
+            self.trace("goal_done", epoch=self._asked_epoch)
             self.idle.set()
 
     async def _work(self, request):

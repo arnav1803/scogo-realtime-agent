@@ -121,6 +121,13 @@ class Rig:
             await asyncio.sleep(0.05)
         await asyncio.sleep(2)               # let WebRTC bandwidth estimation ramp up
 
+    def _finished(self, ends):
+        """Has the final wording been dealt with? Work on an earlier version doesn't count:
+        the sequential loop may still have the corrected request waiting."""
+        events = self.agent.trace.since(ends)
+        return any(e["kind"] == "settled" for e in events) and any(
+            e["kind"] in ("goal_done", "waiting") and e["epoch"] == self.agent.intent.epoch for e in events)
+
     async def trial(self, task, wav, seed):
         _, want, disturb = TASKS[task]
         agent = self.agent
@@ -140,7 +147,7 @@ class Rig:
         agent.trace.listeners.append(on_event)
         speech = await self.panel.evaluate("wav => speak(wav)", wav)
         ends = speech["ends"] / 1e3
-        while not agent.trace.since(ends, "goal_done") and now() < ends + 8:
+        while not self._finished(ends) and now() < ends + 10:
             await asyncio.sleep(0.02)
         await asyncio.sleep(0.15)
         agent.trace.listeners.remove(on_event)
@@ -208,10 +215,10 @@ async def main(args):
                           + ("" if t["ok"] else f"  heard={t['heard']!r} got={t['got']} reply={t['reply']} {t['errors']}"), flush=True)
                     if args.timeline:
                         print(*t["timeline"], sep="\n")
-    meta["power_at_end"] = power()
+            meta["power_at_end"] = power()
+            if args.out:                     # after every round, so an interruption loses little
+                Path(args.out).write_text(json.dumps({"meta": meta, "trials": trials}, indent=1))
     summarise(trials)
-    if args.out:
-        Path(args.out).write_text(json.dumps({"meta": meta, "trials": trials}, indent=1))
 
 
 if __name__ == "__main__":

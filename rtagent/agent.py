@@ -217,7 +217,7 @@ class Agent:
             return self._finish()
         if cmd.verb == "wait":
             self._waiting = True
-            self.trace("waiting")
+            self.trace("waiting", epoch=self.intent.epoch)
             self.idle.set()
             return
         if cmd.verb == "look":
@@ -266,7 +266,7 @@ class Agent:
 
     def _finish(self):
         self._waiting = False
-        self.trace("goal_done", steps=self._steps)
+        self.trace("goal_done", epoch=self.intent.epoch, steps=self._steps)
         self.idle.set()
 
     async def _retry_when_screen_changes(self):
